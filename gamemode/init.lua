@@ -1501,13 +1501,18 @@ function GM:Think()
 
 	-- Make NPCs detect players from anywhere
 	for _,npc in pairs(ents.FindByClass("npc_*")) do
-		if (npc:IsNPC() && !IsValid(npc:GetEnemy())) then
+		if (!npc:IsNPC()) then continue end
+
+		if (!IsValid(npc:GetEnemy())) then
 			if (npc:GetCurrentSchedule() == SCHED_IDLE_STAND) then
 				npc:SetSchedule(SCHED_PATROL_WALK)
 			end
-			if (string.find(npc:GetClass(), "zomb") || string.find(npc:GetClass(), "headcrab") || string.find(npc:GetClass(), "antlion") || npc:GetClass() == "npc_manhack" || npc:GetClass() == "npc_strider" || npc:GetClass() == "npc_helicopter" || npc:GetClass() == "npc_combinegunship") then
+			if (NpcSensesAnywhere(npc)) then
 				NpcCheckForEnemies(npc)
 			end
+		elseif (CurTime() >= (npc.coopNextRetarget || 0)) then
+			npc.coopNextRetarget = CurTime() + NPC_RETARGET_INTERVAL
+			NpcRetarget(npc)
 		end
 	end
 
@@ -1522,6 +1527,48 @@ function GM:Think()
 
 	if (prevPlayerCount != activePlayerCount) then
 		UpdateDifficulty()
+	end
+end
+
+NPC_RETARGET_INTERVAL = 0.5
+NPC_RETARGET_DIST_RATIO = 0.25 -- Squared distances, so a new target must be under half as far
+
+function NpcSensesAnywhere(npc)
+	local class = npc:GetClass()
+	return string.find(class, "zomb") || string.find(class, "headcrab") || string.find(class, "antlion") || class == "npc_manhack" || class == "npc_strider" || class == "npc_helicopter" || class == "npc_combinegunship"
+end
+
+function IsTargetablePlayer(ply)
+	return IsValid(ply) && ply:Alive() && !IsSpec(ply) && !ply:IsFlagSet(FL_NOTARGET)
+end
+
+function NpcRetarget(npc)
+	local enemy = npc:GetEnemy()
+	if (!enemy:IsPlayer() || npc:GetNPCState() == NPC_STATE_SCRIPT) then return end
+
+	local enemyLost = !IsTargetablePlayer(enemy)
+	if (!enemyLost && npc:Visible(enemy) && !npc:IsUnreachable(enemy)) then return end
+
+	local npcPos = npc:GetPos()
+	local maxDist = enemyLost && math.huge || npcPos:DistToSqr(enemy:GetPos()) * NPC_RETARGET_DIST_RATIO
+	local anywhere = NpcSensesAnywhere(npc)
+	local best = nil
+
+	for _, ply in ipairs(player.GetAll()) do
+		if (ply != enemy && IsTargetablePlayer(ply) && npc:Disposition(ply) == D_HT) then
+			local dist = npcPos:DistToSqr(ply:GetPos())
+			if (dist < maxDist && (anywhere || npc:Visible(ply))) then
+				best = ply
+				maxDist = dist
+			end
+		end
+	end
+
+	if (best) then
+		-- Otherwise the engine can switch straight back to the remembered enemy
+		npc:ClearEnemyMemory(enemy)
+		npc:SetEnemy(best)
+		npc:UpdateEnemyMemory(best, best:GetPos())
 	end
 end
 
