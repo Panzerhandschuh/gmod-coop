@@ -89,7 +89,14 @@ for i = 1, 8 do
 	SCRIPT_KEYS["target" .. i] = true
 end
 
-local COPY_KEYS = { "sleepstate", "wakeradius", "wakesquad", "hintgroup", "ignoreunseenenemies", "weapons", "citizentype" }
+-- Keys that refer to an NPC by name; class names are skipped so whole classes stay alterable
+local NAME_KEYS = {
+	ai_relationship = { subject = true, target = true },
+	filter_activator_name = { filtername = true },
+}
+
+-- "target" is the NPC's starting path
+local COPY_KEYS = { "target", "sleepstate", "wakeradius", "wakesquad", "hintgroup", "ignoreunseenenemies", "weapons", "citizentype" }
 
 local SF_WAIT_FOR_SCRIPT = 128
 local SF_TEMPLATE = 2048
@@ -198,6 +205,11 @@ local function AddScriptTarget(value)
 	end
 end
 
+local function IsClassName(value)
+	value = string.lower(value)
+	return string.sub(value, 1, 4) == "npc_" || string.sub(value, 1, 8) == "monster_" || value == "player"
+end
+
 local function MatchesScript(str)
 	if (str == "") then return false end
 	if (scriptTargets[str]) then return true end
@@ -220,6 +232,8 @@ hook.Add("EntityKeyValue", "CoopDifficulty", function(ent, key, value)
 			ent.coopKeyValues[lkey] = value
 		end
 	elseif (SCRIPT_KEYS[lkey] && IsScriptEntity(class)) then
+		AddScriptTarget(value)
+	elseif (NAME_KEYS[class] && NAME_KEYS[class][lkey] && !IsClassName(value)) then
 		AddScriptTarget(value)
 	end
 end)
