@@ -1545,6 +1545,8 @@ end
 function NpcRetarget(npc)
 	local enemy = npc:GetEnemy()
 	if (!enemy:IsPlayer() || npc:GetNPCState() == NPC_STATE_SCRIPT) then return end
+	-- Changing a sleeping NPC's enemy wakes it. 0 is AISS_AWAKE
+	if (npc:GetInternalVariable("m_SleepState") != 0) then return end
 
 	local enemyLost = !IsTargetablePlayer(enemy)
 	if (!enemyLost && npc:Visible(enemy) && !npc:IsUnreachable(enemy)) then return end
