@@ -1086,6 +1086,7 @@ local activePlayerCount = 0
 
 CreateConVar('coop_plr_take_dmg_scale', 1, {FCVAR_REPLICATED, FCVAR_ARCHIVE} ) -- How much damage the player takes from npcs and other sources
 CreateConVar('coop_plr_deal_dmg_scale', 1, {FCVAR_REPLICATED, FCVAR_ARCHIVE} ) -- How much damage the player deals to npcs
+CreateConVar('coop_heli_knockback_scale', 0.2, {FCVAR_ARCHIVE} ) -- Fraction of damage knockback kept by helicopters and gunships (0-1)
 
 function GM:Initialize()
 	local s = scripted_ents.Get("info_player_deathmatch")
@@ -1397,6 +1398,11 @@ local function RespawnEnt(ent,class,index,pos,ang,cmodel,amount,atype)
 end
 
 function GM:EntityTakeDamage(target, dmginfo)
+	local targetClass = target:GetClass()
+	if (targetClass == "npc_helicopter" || targetClass == "npc_combinegunship") then
+		target.PreDamageVelocity = target:GetVelocity()
+	end
+
 	if (target:IsPlayer()) then
 		local inflictor = dmginfo:GetInflictor():GetClass()
 		if (inflictor == "q3_rocket" || inflictor == "q3_grenade" || inflictor == "q3_bfg") then
@@ -1428,7 +1434,6 @@ function GM:EntityTakeDamage(target, dmginfo)
 			dmginfo:ScaleDamage(dmgScale)
 		end
 	elseif (target:IsNPC() && dmginfo:GetAttacker():IsPlayer()) then
-		local targetClass = target:GetClass()
 		if (targetClass == "npc_helicopter" || targetClass == "npc_combinegunship" || targetClass == "npc_strider") then
 			return
 		elseif ((targetClass == "npc_antlionguard" || targetClass == "npc_hunter") && dmginfo:IsExplosionDamage()) then
@@ -1440,6 +1445,17 @@ function GM:EntityTakeDamage(target, dmginfo)
 		local dmgScale = GetConVar('coop_plr_deal_dmg_scale'):GetFloat()
 		dmginfo:ScaleDamage(dmgScale)
 	end
+end
+
+function GM:PostEntityTakeDamage(target, dmginfo, took)
+	local preVel = target.PreDamageVelocity
+	if (!preVel) then
+		return
+	end
+	target.PreDamageVelocity = nil
+
+	local scale = math.Clamp(GetConVar('coop_heli_knockback_scale'):GetFloat(), 0, 1)
+	target:SetAbsVelocity(preVel + (target:GetVelocity() - preVel) * scale)
 end
 
 function GM:PlayerShouldTakeDamage(ply, attacker)
