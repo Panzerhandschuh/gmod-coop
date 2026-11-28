@@ -5,6 +5,6 @@ ENT.Base 		= "base_point"
 
 function ENT:KeyValue(key, value)
 	if (key == "ammotype" && value == "CombineHeavyCannon") then
-		self:SetKeyValue("ammotype", "AR2")
+		return "AR2"
 	end
 end

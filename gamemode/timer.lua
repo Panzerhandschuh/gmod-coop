@@ -16,7 +16,7 @@ if SERVER then
 		local f = CurTime()
 		local start = tonumber(GetGlobalFloat("MapTimer_Start",CurTime()))
 		local rt = string.FormattedTime(f-start)
-		local time = string.format("%02i:%02i:%02i.%02i",rt.h,rt.m,rt.s,rt.ms)
+		local time = string.format("%02i:%02i:%02i.%02i",rt.h,rt.m,rt.s,math.floor(rt.ms))
 		for _, ply in pairs(player.GetAll()) do
 			if (ply.deaths) then
 				ply:ChatPrint("[Coop] The map has been beaten in " .. time .. ", well done!")

@@ -2027,6 +2027,13 @@ local randselect = {
 
 local puzzleCount = 0
 
+-- The engine creates its own entity instead of a SENT with the same class name, so SENT I/O methods must be called by hand
+local function GetOverriddenMember(ent, name)
+	if (ent:IsScripted()) then return end
+	local stored = scripted_ents.GetStored(ent:GetClass())
+	return stored && stored.t[name]
+end
+
 function GM:AcceptInput(ent, input, activator, caller, value)
 	-- Puzzle manager
 	if (ent.requiredPuzzles && string.lower(input) == "add") then
@@ -2036,9 +2043,20 @@ function GM:AcceptInput(ent, input, activator, caller, value)
 			PrintMessage(HUD_PRINTTALK, "[Puzzle Manager] All required puzzles have been completed!")
 		end
 	end
+
+	local acceptInput = GetOverriddenMember(ent, "AcceptInput")
+	if (acceptInput) then
+		return acceptInput(ent, input, activator, caller, value)
+	end
 end
 
 function GM:EntityKeyValue(e,k,v)
+	local keyValue = GetOverriddenMember(e, "KeyValue")
+	if (keyValue) then
+		local override = keyValue(e, k, v)
+		if (isstring(override)) then return override end
+	end
+
 	if (string.sub(k,1,2) == "On") then
 		if (REPLACE_ENTS[e:GetClass()] && (string.sub(e:GetClass(),1,4) == "npc_" || string.sub(e:GetClass(),1,8) == "monster_")) then
 			if (!e.out) then e.out = {} end

@@ -30,6 +30,7 @@ function ENT:AcceptInput(inputName, activator, called, data)
 				end)
 			end
 		end
+		return true
 	elseif (inputName == "kill") then
 		self:Remove()
 	end
