@@ -179,6 +179,7 @@ function DIFFICULTY.SetRandomizer(on)
 		for npc in pairs(hostiles) do
 			if (IsValid(npc)) then Pacify(npc) end
 		end
+		DIFFICULTY.QueueExistingNPCs()
 		PrintMessage(HUD_PRINTTALK, "[Difficulty] Randomizer is on.")
 	else
 		PrintMessage(HUD_PRINTTALK, "[Difficulty] Randomizer is off.")
@@ -399,6 +400,28 @@ local function Randomize(npc)
 					-- The spawner must hear about the replacement's death, not the original's removal
 					ne:SetOwner(npc:GetOwner())
 					npc:SetOwner(NULL)
+
+					local fullHealth = math.max(npc:GetMaxHealth(), npc.chealth || 0)
+					if (fullHealth > 0 && npc:Health() < fullHealth) then
+						local newMax = ne.chealth || ne:GetMaxHealth()
+						ne.chealth = nil
+						ne:SetMaxHealth(newMax)
+						ne:SetHealth(math.max(1, math.Round(newMax * npc:Health() / fullHealth)))
+					end
+
+					ne.coopRandomized = true
+					ne.coopClones = npc.coopClones
+					for _, clone in ipairs(ne.coopClones || {}) do
+						clone.coopCloneOf = ne
+					end
+					local parent = npc.coopCloneOf
+					if (IsValid(parent)) then
+						ne.coopCloneOf = parent
+						for i, clone in ipairs(parent.coopClones || {}) do
+							if (clone == npc) then parent.coopClones[i] = ne end
+						end
+					end
+
 					npc:Remove()
 
 					if (!HOSTILE_CLASSIFY[ne:Classify()]) then MakeHostile(ne) end
@@ -432,6 +455,7 @@ local function Clone(npc)
 
 	if (!HOSTILE_CLASSIFY[clone:Classify()]) then MakeHostile(clone) end
 
+	clone.coopCloneOf = npc
 	npc.coopClones = npc.coopClones || {}
 	table.insert(npc.coopClones, clone)
 end
@@ -461,6 +485,42 @@ local function ProcessNPC(npc)
 		&& CountHostiles() < MAX_HOSTILES && CanAlter(npc, "clone")) then
 		Clone(npc)
 	end
+end
+
+-- NPCs alive when the randomizer turned on wait here until no player is looking at them
+local pendingSwaps = {}
+
+local function SeenByPlayer(npc)
+	local center = npc:WorldSpaceCenter()
+	for _, ply in ipairs(player.GetAll()) do
+		local dir = (center - ply:EyePos()):GetNormalized()
+		if (ply:GetAimVector():Dot(dir) > 0.5 && ply:IsLineOfSightClear(center)) then return true end
+	end
+	return false
+end
+
+local function SweepPending()
+	for npc in pairs(pendingSwaps) do
+		if (!IsValid(npc) || !randomizer) then
+			pendingSwaps[npc] = nil
+		elseif (!SeenByPlayer(npc)) then
+			pendingSwaps[npc] = nil
+			if (CanAlter(npc, "randomize")) then Randomize(npc) end
+		end
+	end
+
+	if (next(pendingSwaps) == nil) then timer.Remove("CoopRandomizerSweep") end
+end
+
+function DIFFICULTY.QueueExistingNPCs()
+	for _, npc in ipairs(ents.GetAll()) do
+		if (npc:IsNPC() && TIER_OF[npc:GetClass()] && !npc.coopRandomized && (!npc.coopSpawned || npc.coopCloneOf)) then
+			pendingSwaps[npc] = true
+		end
+	end
+
+	timer.Create("CoopRandomizerSweep", 2, 0, SweepPending)
+	SweepPending()
 end
 
 hook.Add("OnEntityCreated", "CoopDifficulty", function(ent)
