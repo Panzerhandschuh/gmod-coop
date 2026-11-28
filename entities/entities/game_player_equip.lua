@@ -17,8 +17,8 @@ end
 function ENT:AcceptInput(inputName, activator, called, data)
 	inputName = string.lower(inputName)
 	if (inputName == "equipactivator" || inputName == "equipplayer" || inputName == "use") then
-		if (!activator:IsValid()) then
-			return
+		if (!activator:IsValid() || !self.keyvalues) then
+			return true
 		end
 		for k, v in pairs(self.keyvalues) do -- Loop through the items
 			for i = 1, v, 1 do -- Loop through the number of item to equip

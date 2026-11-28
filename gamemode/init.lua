@@ -1840,7 +1840,7 @@ function GM:PlayerCanPickupWeapon(ply, wep)
 
 		local ammo = WEP_TO_AMMO[wepClassOverride]
 		local maxAmmo
-		if (ply._Class) then
+		if (CLASS_CONFIG[ply._Class]) then
 			maxAmmo = CLASS_CONFIG[ply._Class].MAX_AMMO[ammo]
 		else
 			maxAmmo = MAX_AMMO[ammo]
@@ -1851,7 +1851,7 @@ function GM:PlayerCanPickupWeapon(ply, wep)
 		end
 
 		-- Energy weapons
-		if (ply._Class && CLASS_CONFIG[ply._Class].ENERGY_WEAPON && table.HasValue(CLASS_CONFIG[ply._Class].ENERGY_WEAPON, wepClassOverride)) then
+		if (CLASS_CONFIG[ply._Class] && CLASS_CONFIG[ply._Class].ENERGY_WEAPON && table.HasValue(CLASS_CONFIG[ply._Class].ENERGY_WEAPON, wepClassOverride)) then
 			local haloEnergyWep = ply:GetWeapon(wepClassOverride)
 			local currentClip = haloEnergyWep:Clip1()
 
@@ -1930,6 +1930,14 @@ function GM:OnEntityCreated( ent )
 
 	if (class == "rpg_missile" || class == "grenade_ar2" || class == "npc_grenade_frag") then
 		ent:SetCollisionGroup(COLLISION_GROUP_NPC_ACTOR)
+		return
+	end
+
+	-- "Use Only" stops the engine equipping players on spawn, so only Loadout arms them
+	if (class == "game_player_equip") then
+		timer.Simple(0, function()
+			if (IsValid(ent)) then ent:AddSpawnFlags(1) end
+		end)
 		return
 	end
 
