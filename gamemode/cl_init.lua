@@ -1,6 +1,7 @@
 include("shared.lua")
 include("rtv/cl_rtv.lua")
 include("tpmenu/cl_tpmenu.lua")
+include("cl_difficulty.lua")
 
 function GM:HUDPaintBackground()
 	if(LocalPlayer && LocalPlayer():IsValid()) then

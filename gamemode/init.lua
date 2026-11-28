@@ -7,6 +7,7 @@ AddCSLuaFile("rtv/cl_rtv.lua")
 AddCSLuaFile("tpmenu/cl_tpmenu.lua")
 AddCSLuaFile("tpmenu/config.lua")
 AddCSLuaFile("timer.lua")
+AddCSLuaFile("cl_difficulty.lua")
 
 include("sv_mapseries.lua")
 include("sv_entityconfig.lua")
@@ -19,6 +20,7 @@ include("tpmenu/sv_tpmenu.lua")
 include("sv_listmaps.lua")
 include("sv_syntruck.lua")
 include("crowbar_dmg_fix.lua")
+include("sv_difficulty.lua")
 
 local isOC = false
 if(string.find(game.GetMap(),"oc_")) then
@@ -1398,6 +1400,10 @@ local function RespawnEnt(ent,class,index,pos,ang,cmodel,amount,atype)
 end
 
 function GM:EntityTakeDamage(target, dmginfo)
+	if (DIFFICULTY.BlocksDamage(target, dmginfo)) then
+		return true
+	end
+
 	local targetClass = target:GetClass()
 	if (targetClass == "npc_helicopter" || targetClass == "npc_combinegunship") then
 		target.PreDamageVelocity = target:GetVelocity()
@@ -1430,7 +1436,7 @@ function GM:EntityTakeDamage(target, dmginfo)
 				return
 			end
 			
-			local dmgScale = GetConVar('coop_plr_take_dmg_scale'):GetFloat()
+			local dmgScale = GetConVar('coop_plr_take_dmg_scale'):GetFloat() * DIFFICULTY.DamageScale()
 			dmginfo:ScaleDamage(dmgScale)
 		end
 	elseif (target:IsNPC() && dmginfo:GetAttacker():IsPlayer()) then
