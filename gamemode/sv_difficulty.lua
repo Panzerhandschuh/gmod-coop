@@ -55,7 +55,7 @@ local NPC_LOADOUTS = {
 	npc_combine_s = { additionalequipment = { "weapon_smg1", "weapon_ar2", "weapon_shotgun" } },
 	npc_metropolice = { additionalequipment = { "weapon_pistol", "weapon_smg1" } },
 	npc_citizen = {
-		additionalequipment = { "weapon_pistol", "weapon_smg1", "weapon_ar2", "weapon_shotgun", "weapon_rpg" },
+		additionalequipment = { "weapon_pistol", "weapon_smg1", "weapon_ar2", "weapon_shotgun" },
 		citizentype = { "3" }, -- Rebel
 	},
 	-- MP5, MP5 + grenades, MP5 + grenade launcher, shotgun, shotgun + grenades
