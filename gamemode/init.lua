@@ -1403,8 +1403,30 @@ local function RespawnEnt(ent,class,index,pos,ang,cmodel,amount,atype)
 	e:EmitSound("weapons/stunstick/alyx_stunner2.wav")
 end
 
+local NPC_GRENADES = { npc_grenade_frag = true, grenade = true }
+
+local function IsPlayerEnemy(npc)
+	local ply = player.GetAll()[1]
+	if (!IsValid(ply)) then return false end
+
+	local disp = npc:Disposition(ply)
+	return disp == D_HT || disp == D_FR
+end
+
+local function IsEnemySplash(target, dmginfo)
+	if (!target:IsNPC() || !dmginfo:IsExplosionDamage() || !IsPlayerEnemy(target)) then return false end
+
+	local attacker = dmginfo:GetAttacker()
+	if (attacker == target) then return false end
+	if (attacker:IsNPC()) then return IsPlayerEnemy(attacker) end
+
+	-- A grenade whose thrower died is its own attacker
+	local inflictor = dmginfo:GetInflictor()
+	return !attacker:IsPlayer() && IsValid(inflictor) && NPC_GRENADES[inflictor:GetClass()] == true
+end
+
 function GM:EntityTakeDamage(target, dmginfo)
-	if (DIFFICULTY.BlocksDamage(target, dmginfo)) then
+	if (DIFFICULTY.BlocksDamage(target, dmginfo) || IsEnemySplash(target, dmginfo)) then
 		return true
 	end
 
