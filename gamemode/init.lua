@@ -8,11 +8,13 @@ AddCSLuaFile("tpmenu/cl_tpmenu.lua")
 AddCSLuaFile("tpmenu/config.lua")
 AddCSLuaFile("timer.lua")
 AddCSLuaFile("cl_difficulty.lua")
+AddCSLuaFile("cl_respawn.lua")
 
 include("sv_mapseries.lua")
 include("sv_entityconfig.lua")
 include("shared.lua")
 include("spectate.lua")
+include("sv_respawn.lua")
 include("sv_afk.lua")
 include("sv_adverts.lua")
 include("rtv/sv_rtv.lua")
@@ -1215,6 +1217,7 @@ function GM:PlayerSpawn(ply)
 	
 	-- Try equipping player
 	timer.Simple(0.1, function()
+		if (!IsValid(ply) || ply.coopSpawnedAtPlayer) then return end
 		for k,v in pairs(ents.FindByClass("info_player_equip")) do
 			v:Input("equipplayer", ply, nil)
 		end
@@ -1223,6 +1226,7 @@ function GM:PlayerSpawn(ply)
 	self.BaseClass:PlayerSpawn(ply)
 	
 	ply:SetCustomCollisionCheck(true)
+	FinishRespawn(ply)
 end
 
 function GM:InitPostEntity()
@@ -1947,6 +1951,31 @@ function GetMaxAmmo(ply, ammo)
 	return MAX_AMMO[ammo]
 end
 
+-- The HL2 weapon whose slot a class weapon fills
+function GetSlotWeapon(ply, wepClass)
+	if (ply._Class && CLASS_CONFIG[ply._Class]) then
+		for slot, replacement in pairs(CLASS_CONFIG[ply._Class].REPLACEMENT_WEAPONS) do
+			if (replacement == wepClass) then
+				return slot
+			end
+		end
+	end
+
+	return REPLACE_WEAPON[wepClass] || wepClass
+end
+
+function GetClassWeapon(ply, slot)
+	if (ply._Class && CLASS_CONFIG[ply._Class] && CLASS_CONFIG[ply._Class].REPLACEMENT_WEAPONS[slot]) then
+		return CLASS_CONFIG[ply._Class].REPLACEMENT_WEAPONS[slot]
+	end
+
+	return slot
+end
+
+function GetSlotAmmo(slot)
+	return WEP_TO_AMMO[slot]
+end
+
 function TryDuplicateItem(item, itemClass)
 	if(item.ei) then
 		local ei = item.ei
@@ -2320,6 +2349,11 @@ function GM:EntityKeyValue(e,k,v)
 end
 
 function GM:PlayerSelectSpawn( pl )
+	local respawnSpot = SelectRespawnSpot(pl)
+	if (respawnSpot) then
+		return respawnSpot
+	end
+
 	if(self.currentspawn) then
 		return self.currentspawn
 	end

@@ -1,5 +1,9 @@
 function StartSpectate(ply)
+	ply.coopSpectateKill = true
 	ply:Kill()
+	ply.coopSpectateKill = nil
+	SetRespawnHud(ply, 0)
+
 	local alive = GetAlivePlayers()
 	if (#alive < 1) then
 		ply:Spectate(OBS_MODE_ROAMING)
@@ -17,10 +21,13 @@ function StartSpectate(ply)
 end
 
 function StopSpectate(ply)
-	ply:Spectate(OBS_MODE_NONE)
 	ply.spec_mode = OBS_MODE_NONE
-	ply:UnSpectate()
-	ply:Spawn()
+	if (CurTime() < (ply.NextSpawnTime || 0)) then
+		SetRespawnHud(ply, ply.NextSpawnTime)
+		return
+	end
+
+	RespawnPlayer(ply)
 end
 
 function GM:PlayerSay(sender, text, teamChat)
@@ -46,14 +53,21 @@ concommand.Add("spectate", function(ply)
 	end
 end)
 
-function GM:PlayerDeathThink(ply)
-	if (!IsSpec(ply) && self.BaseClass:PlayerDeathThink(ply)) then
-		ply:Spawn()
-	end
-end
-
 function GM:KeyPress(ply, key)
-	if (!IsValid(ply) || !IsSpec(ply)) then 
+	if (!IsValid(ply)) then
+		return
+	end
+
+	if (IsDeathSpectating(ply)) then
+		if (key == IN_ATTACK) then
+			CycleDeathSpectate(ply, 1)
+		elseif (key == IN_ATTACK2) then
+			CycleDeathSpectate(ply, -1)
+		end
+		return
+	end
+
+	if (!IsSpec(ply)) then 
 		return
 	end
 	
@@ -65,7 +79,7 @@ function GM:KeyPress(ply, key)
 	-- Spectator keys
 	if (key == IN_ATTACK) then -- Spectate next guy
 		local target = GetNextAlivePlayer(ply:GetObserverTarget())
-		ply:Spectate(ply.spec_mode)
+		ply:Spectate(ply:GetObserverMode())
 		ply:SpectateEntity(target)
 		
 		if IsValid(target) then

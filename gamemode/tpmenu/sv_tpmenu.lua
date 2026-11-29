@@ -8,6 +8,7 @@ hook.Add( "PlayerSpawn", "OpenMenu", function(ply)
 	end
 
 	timer.Simple( 0.5, function()
+		if ( !IsValid( ply ) || ply.coopSpawnedAtPlayer ) then return end
 		TPMenu.Open( ply, false )
 	end)
 end)
@@ -75,6 +76,7 @@ net.Receive( "TPMenuTele", function( len, ply )
 			end
 
 			ply:SetPos( v:GetPos() )
+			CrouchIfBlocked( ply )
 
 			net.Start( "TPMenuSuccess" )
 			net.Send( ply )

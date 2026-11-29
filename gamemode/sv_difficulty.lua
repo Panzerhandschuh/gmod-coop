@@ -1,10 +1,10 @@
 DIFFICULTY = DIFFICULTY or {}
 
--- Indexed by level + 1
+-- Indexed by level + 1. Respawn delays are in seconds, rising by respawnStep per death up to respawnMax.
 DIFFICULTY.Levels = {
-	{ name = "Normal", desc = "standard enemies and damage", damage = 1, extraChance = 0 },
-	{ name = "Hard", desc = "25% more damage, 1.5x enemies", damage = 1.25, extraChance = 0.5 },
-	{ name = "Insane", desc = "50% more damage, 2x enemies", damage = 1.5, extraChance = 1 },
+	{ name = "Normal", desc = "standard enemies and damage, 5-8s respawn", damage = 1, extraChance = 0, respawn = 5, respawnStep = 1, respawnMax = 8 },
+	{ name = "Hard", desc = "25% more damage, 1.5x enemies, 8-17s respawn", damage = 1.25, extraChance = 0.5, respawn = 8, respawnStep = 3, respawnMax = 17 },
+	{ name = "Insane", desc = "50% more damage, 2x enemies, 8-17s respawn", damage = 1.5, extraChance = 1, respawn = 8, respawnStep = 3, respawnMax = 17 },
 }
 
 -- The randomizer only swaps a class for another in its own tier. Classes not listed are never randomized or duplicated.
@@ -614,7 +614,8 @@ function DIFFICULTY.Request(ply, kind, arg)
 		end
 	end
 
-	local needed = math.ceil(ActivePlayerCount() * REQUEST_RATIO)
+	local active = ActivePlayerCount()
+	local needed = active == 1 && 1 || math.max(math.ceil(active * REQUEST_RATIO), 2)
 	PrintMessage(HUD_PRINTTALK, "[Difficulty] " .. ply:Nick() .. " wants " .. info.describe(value) .. ". (" .. count .. "/" .. needed .. ")")
 
 	if (count >= needed) then

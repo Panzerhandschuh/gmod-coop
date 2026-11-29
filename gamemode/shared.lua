@@ -12,6 +12,36 @@ GM.Website = "N/A"
 DeriveGamemode("base") 
 DEFINE_BASECLASS("gamemode_base")
 
+-- Teleporting would break puzzle maps, so players respawn at the map spawns there
+SPAWN_AT_PLAYERS = !string.match(game.GetMap(), "puzzle")
+
+-- Death spectators chase this to respawn at a map spawn
+local SPAWN_VIEW = { Type = "anim", Base = "base_anim" }
+
+function SPAWN_VIEW:Initialize()
+	self:SetModel("models/hunter/blocks/cube025x025x025.mdl")
+	self:SetSolid(SOLID_NONE)
+	self:SetMoveType(MOVETYPE_NONE)
+	self:DrawShadow(false)
+end
+
+function SPAWN_VIEW:UpdateTransmitState()
+	return TRANSMIT_ALWAYS
+end
+
+function SPAWN_VIEW:Draw()
+end
+
+scripted_ents.Register(SPAWN_VIEW, "coop_spawn_view")
+
+-- Once crouched, the engine keeps players crouched until there's room to stand.
+-- Crouching in the air raises the player, which can push them up through a vent's ceiling.
+hook.Add("StartCommand", "CoopForceDuck", function(ply, cmd)
+	if (CurTime() < ply:GetNWFloat("CoopForceDuck", 0) && ply:IsOnGround()) then
+		cmd:AddKey(IN_DUCK)
+	end
+end)
+
 local REPLACE_ENTS = {}
 REPLACE_ENTS["npc_gargantua"] = "monster_gargantua"
 REPLACE_ENTS["npc_alien_grunt"] = "monster_alien_grunt"
