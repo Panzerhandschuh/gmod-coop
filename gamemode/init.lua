@@ -1510,9 +1510,10 @@ function GM:Think()
 			if (NpcSensesAnywhere(npc)) then
 				NpcCheckForEnemies(npc)
 			end
-		elseif (CurTime() >= (npc.coopNextRetarget || 0)) then
-			npc.coopNextRetarget = CurTime() + NPC_RETARGET_INTERVAL
+		elseif (CurTime() >= (npc.coopNextEnemyThink || 0)) then
+			npc.coopNextEnemyThink = CurTime() + NPC_ENEMY_THINK_INTERVAL
 			NpcRetarget(npc)
+			NpcJumpIfStuck(npc)
 		end
 	end
 
@@ -1530,8 +1531,21 @@ function GM:Think()
 	end
 end
 
-NPC_RETARGET_INTERVAL = 0.5
+NPC_ENEMY_THINK_INTERVAL = 0.5
 NPC_RETARGET_DIST_RATIO = 0.25 -- Squared distances, so a new target must be under half as far
+-- Other jumping NPCs, like antlions, hop around when they don't need to
+NPC_STUCK_JUMPERS = { npc_fastzombie = true }
+NPC_STUCK_TIME = 2
+NPC_STUCK_RADIUS = 96 -- Moving further than this from where it started counts as progress
+NPC_STUCK_PROGRESS = 32 -- Getting this much closer to the enemy counts as progress
+NPC_STUCK_MIN_DIST = 128 -- Closer than this a melee NPC may just be attacking
+NPC_JUMP_DISTS = { 48, 96, 144, 224, 320, 448, 576 } -- Horizontal distances to look for landing spots
+NPC_JUMP_MAX_RISE = 64
+NPC_JUMP_MAX_DROP = 512
+NPC_JUMP_MAX_BELOW_ENEMY = 64
+NPC_JUMP_MIN_GAIN = 64 -- A jump must end at least this much nearer the enemy
+NPC_JUMP_APEXES = { 48, 16 } -- Tried in order, the lower one for low ceilings
+NPC_JUMP_ARC_STEPS = 8
 
 function NpcSensesAnywhere(npc)
 	local class = npc:GetClass()
@@ -1542,11 +1556,14 @@ function IsTargetablePlayer(ply)
 	return IsValid(ply) && ply:Alive() && !IsSpec(ply) && !ply:IsFlagSet(FL_NOTARGET)
 end
 
+-- Changing a sleeping NPC's enemy wakes it
+function NpcIsScriptedOrAsleep(npc)
+	return npc:GetNPCState() == NPC_STATE_SCRIPT || npc:GetInternalVariable("m_SleepState") != 0 -- 0 is AISS_AWAKE
+end
+
 function NpcRetarget(npc)
 	local enemy = npc:GetEnemy()
-	if (!enemy:IsPlayer() || npc:GetNPCState() == NPC_STATE_SCRIPT) then return end
-	-- Changing a sleeping NPC's enemy wakes it. 0 is AISS_AWAKE
-	if (npc:GetInternalVariable("m_SleepState") != 0) then return end
+	if (!enemy:IsPlayer() || NpcIsScriptedOrAsleep(npc)) then return end
 
 	local enemyLost = !IsTargetablePlayer(enemy)
 	if (!enemyLost && npc:Visible(enemy) && !npc:IsUnreachable(enemy)) then return end
@@ -1572,6 +1589,120 @@ function NpcRetarget(npc)
 		npc:SetEnemy(best)
 		npc:UpdateEnemyMemory(best, best:GetPos())
 	end
+end
+
+local JUMP_DIRS = {}
+for i = 0, 7 do
+	table.insert(JUMP_DIRS, Angle(0, i * 45, 0):Forward())
+end
+local ARC_LIFT = Vector(0, 0, 2)
+
+local function IsActor(ent)
+	return IsValid(ent) && (ent:IsNPC() || ent:IsPlayer())
+end
+
+-- Apex is the arc's height above its higher end
+local function JumpVelocity(from, to, apex, gravity)
+	local top = math.max(from.z, to.z) + apex
+	local vz = math.sqrt(2 * gravity * (top - from.z))
+	local airTime = (vz + math.sqrt(2 * gravity * (top - to.z))) / gravity
+	local vel = Vector(to.x - from.x, to.y - from.y, 0) / airTime
+	vel.z = vz
+	return vel, airTime
+end
+
+local function ArcClear(npc, from, vel, airTime, gravity)
+	local mins, maxs = npc:OBBMins(), npc:OBBMaxs()
+	local prev = from + ARC_LIFT
+	for i = 1, NPC_JUMP_ARC_STEPS do
+		local t = airTime * i / NPC_JUMP_ARC_STEPS
+		local point = from + ARC_LIFT + vel * t - Vector(0, 0, 0.5 * gravity * t * t)
+		local tr = util.TraceHull({ start = prev, endpos = point, mins = mins, maxs = maxs, mask = MASK_NPCSOLID, filter = npc })
+		if (tr.Hit) then return false end
+		prev = point
+	end
+	return true
+end
+
+-- Velocity for a clear jump to walkable ground that ends nearer the enemy
+local function FindJump(npc, enemyPos, gravity)
+	local pos = npc:GetPos()
+	local mins, maxs = npc:OBBMins(), npc:OBBMaxs()
+	local maxDist = pos:Distance(enemyPos) - NPC_JUMP_MIN_GAIN
+	local spots = {}
+
+	local dirs = { Vector(enemyPos.x - pos.x, enemyPos.y - pos.y, 0):GetNormalized() }
+	table.Add(dirs, JUMP_DIRS)
+
+	for _, dir in ipairs(dirs) do
+		for _, dist in ipairs(NPC_JUMP_DISTS) do
+			local probe = pos + dir * dist
+			local down = util.TraceHull({ start = Vector(probe.x, probe.y, pos.z + NPC_JUMP_MAX_RISE), endpos = Vector(probe.x, probe.y, pos.z - NPC_JUMP_MAX_DROP), mins = mins, maxs = maxs, mask = MASK_NPCSOLID, filter = npc })
+			local spot = down.HitPos
+			local toEnemy = spot:Distance(enemyPos)
+			if (down.Hit && !down.StartSolid && down.HitNormal.z >= 0.7 && !IsActor(down.Entity)
+				&& toEnemy < maxDist && spot.z >= enemyPos.z - NPC_JUMP_MAX_BELOW_ENEMY) then
+				table.insert(spots, { pos = spot, toEnemy = toEnemy })
+			end
+		end
+	end
+
+	table.sort(spots, function(a, b) return a.toEnemy < b.toEnemy end)
+	for _, spot in ipairs(spots) do
+		for _, apex in ipairs(NPC_JUMP_APEXES) do
+			local vel, airTime = JumpVelocity(pos, spot.pos, apex, gravity)
+			if (ArcClear(npc, pos, vel, airTime, gravity)) then return vel, airTime end
+		end
+	end
+end
+
+-- Ground friction alone lets a landed NPC slide well past its landing spot
+local function StopOnLanding(npc, airTime)
+	local name = "CoopJumpLand" .. npc:EntIndex()
+	local launched = CurTime()
+	timer.Create(name, 0, 0, function()
+		if (!IsValid(npc) || CurTime() > launched + airTime + 1) then
+			timer.Remove(name)
+		elseif (CurTime() > launched + 0.1 && npc:IsOnGround()) then
+			npc:SetLocalVelocity(vector_origin)
+			timer.Remove(name)
+		end
+	end)
+end
+
+-- For NPCs whose node graph has no usable way toward their enemy, like a ledge or a gap
+function NpcJumpIfStuck(npc)
+	local enemy = npc:GetEnemy()
+	if (!NPC_STUCK_JUMPERS[npc:GetClass()] || !IsValid(enemy) || !enemy:IsPlayer() || !IsTargetablePlayer(enemy) || NpcIsScriptedOrAsleep(npc)) then
+		npc.coopStuckEnemy = nil
+		return
+	end
+
+	-- Pacing back and forth at an edge doesn't count as moving
+	local pos = npc:GetPos()
+	local enemyPos = enemy:GetPos()
+	local dist = pos:Distance(enemyPos)
+	if (npc.coopStuckEnemy != enemy || pos:Distance(npc.coopStuckOrigin) > NPC_STUCK_RADIUS || dist < npc.coopStuckBestDist - NPC_STUCK_PROGRESS) then
+		npc.coopStuckEnemy = enemy
+		npc.coopStuckOrigin = pos
+		npc.coopStuckBestDist = dist
+		npc.coopStuckSince = CurTime()
+		return
+	end
+
+	if (CurTime() - npc.coopStuckSince < NPC_STUCK_TIME || !npc:IsOnGround()) then return end
+	if (dist < NPC_STUCK_MIN_DIST) then return end
+
+	npc.coopStuckSince = CurTime()
+	local vel, airTime = FindJump(npc, enemyPos, GetConVar("sv_gravity"):GetFloat())
+	if (!vel) then return end
+
+	-- Its path movement would otherwise add to the jump
+	npc:StopMoving()
+	npc:SetGroundEntity(NULL)
+	npc:SetLocalVelocity(vel)
+	npc.coopStuckEnemy = nil
+	StopOnLanding(npc, airTime)
 end
 
 function NpcCheckForEnemies(npc)
